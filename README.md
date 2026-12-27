@@ -1,11 +1,11 @@
 # Kafka Avro Producer and Consumer
 
-This application demonstrates how to use Kafka with Avro serialization and deserialization. It includes a producer and a consumer that can send and receive Avro-encoded messages using the Confluent Schema Registry.
+A command-line producer and consumer for Avro messages in Kafka. The schemas come from Confluent Schema Registry or from Apicurio Registry through its Confluent-compatible API.
 
 ## Prerequisites
 
-- Go 1.26 or later
-- Kafka cluster with Confluent Schema Registry
+- Kafka cluster with Confluent Schema Registry or Apicurio Registry
+- Go 1.26 or later, only to build from source
 
 ## Dependencies
 
@@ -14,18 +14,24 @@ This application demonstrates how to use Kafka with Avro serialization and deser
 - [riferrei/srclient](https://github.com/riferrei/srclient)
 - [spf13/cobra](https://github.com/spf13/cobra)
 
-## Usage
+## Install
 
-### Build
+Download the file for your system from [the latest release](https://github.com/stn1slv/kafka-console-avro-tools/releases/latest) and rename it to `kafka-avro`, the name that the examples below use. On Linux and macOS, also make it executable:
 
-To build the application, run the following command:
+```sh
+chmod +x kafka-avro
+```
+
+Or build it from source:
 
 ```sh
 go build -o kafka-avro
 ```
+
+## Usage
+
 ### Producer
 
-To run the producer, use the following command:
 ```sh
 ./kafka-avro producer [flags]
 ```
@@ -34,8 +40,8 @@ Flags:
 - `-b, --brokerList`: Comma-separated Kafka broker list, for example "broker1:9092,broker2:9092" (default: "localhost:9092")
 - `--schemaId`: Schema ID
 - `--schemaRegistryURL`: Schema Registry URL (default: "http://localhost:8081")
-    - For Confluent Schema Registry, please specify "http://MY-REGISTRY-URL"
-    - For Apicurio Registry, please specify "http://MY-REGISTRY-URL/apis/ccompat/v7"
+    - For Confluent Schema Registry, use "http://MY-REGISTRY-URL"
+    - For Apicurio Registry, use "http://MY-REGISTRY-URL/apis/ccompat/v7"
 - `-m, --msg`: Message
 - `-f, --file`: Filename
 - `-a, --auth`: Auth type (default: "wo"). Supported options:
@@ -47,7 +53,6 @@ Flags:
 
 ### Consumer
 
-To run the consumer, use the following command:
 ```sh
 ./kafka-avro consumer [flags]
 ```
@@ -58,8 +63,8 @@ Flags:
 - `-g, --group`: Consumer group (default: "kafka-console-avro-tools")
 - `--from-beginning`: Start from the earliest message when the consumer group has no committed offset. Without it, a new group reads only new messages
 - `--schemaRegistryURL`: Schema Registry URL (default: "http://localhost:8081")
-    - For Confluent Schema Registry, please specify "http://MY-REGISTRY-URL"
-    - For Apicurio Registry, please specify "http://MY-REGISTRY-URL/apis/ccompat/v7"
+    - For Confluent Schema Registry, use "http://MY-REGISTRY-URL"
+    - For Apicurio Registry, use "http://MY-REGISTRY-URL/apis/ccompat/v7"
 - `-a, --auth`: Auth type (default: "wo"). Supported options:
     - `wo` - without authentication
     - `tls` - TLS/SSL authentication 
@@ -69,23 +74,23 @@ Flags:
 
 A message with a null value (tombstone) is printed as `null`. A message that cannot be decoded, for example one that is not in the Confluent wire format, is logged with its partition and offset and skipped. If the Schema Registry fails, the consumer stops, and the message is read again after the next start.
 
-### Testing
+### Example
 
-1. Register simple Avro schema
+1. Register an Avro schema. The response contains its ID.
 ```sh
 curl -s -L 'http://localhost:8081/subjects/Kafka-value/versions' \
 -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
 -d '{"schema": "{\"type\":\"record\",\"name\":\"Record\",\"fields\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"address\",\"type\":\"string\"}]}"}'
 ```
-2. Produce a message to kafka topic
+2. Produce a message. Use the ID from the previous step:
 ```sh
 ./kafka-avro producer --schemaId=1 --file examples/example.json
 ```
-3. Consume messages from kafka topic
+3. Consume the messages:
 ```sh
 ./kafka-avro consumer --from-beginning
 ```
 
-### License
+## License
 
 This project is licensed under the MIT License.
