@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -25,6 +25,7 @@ type consumerOptions struct {
 	TLSclientKeyFile  string
 	TLScaCertFile     string
 	SchemaRegistryURL string
+	FromBeginning     bool
 }
 
 func newConsumerCommand() *cobra.Command {
@@ -39,19 +40,20 @@ func newConsumerCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&opts.Topic, "topic", "t", "output", "name of the topic")
-	cmd.Flags().StringVarP(&opts.BrokerList, "brokerList", "b", "localhost:9092", "Kafka broker list")
+	cmd.Flags().StringVarP(&opts.BrokerList, "brokerList", "b", "localhost:9092", "Kafka broker list (comma-separated)")
 	cmd.Flags().StringVarP(&opts.Group, "group", "g", "kafka-console-avro-tools", "Consumer group")
 	cmd.Flags().StringVarP(&opts.Auth, "auth", "a", "wo", "Auth type")
 	cmd.Flags().StringVar(&opts.TLSclientCertFile, "certFile", "./client.cer.pem", "TLS certificate file (in pem format)")
 	cmd.Flags().StringVar(&opts.TLSclientKeyFile, "keyFile", "./client.key.pem", "TLS key file (in pem format)")
 	cmd.Flags().StringVar(&opts.TLScaCertFile, "caCertFile", "./server.cer.pem", "TLS CA certificate file (in pem format)")
 	cmd.Flags().StringVar(&opts.SchemaRegistryURL, "schemaRegistryURL", "http://localhost:8081", "Schema Registry URL")
+	cmd.Flags().BoolVar(&opts.FromBeginning, "from-beginning", false, "Start from the earliest message when the consumer group has no committed offset")
 
 	return cmd
 }
 
 func runConsumer(opts *consumerOptions) {
-	brokers := []string{opts.BrokerList}
+	brokers := splitBrokers(opts.BrokerList)
 
 	config := sarama.NewConfig()
 	config.Producer.RequiredAcks = sarama.WaitForAll
@@ -59,6 +61,9 @@ func runConsumer(opts *consumerOptions) {
 	config.Producer.Return.Successes = true
 	config.ClientID = "go-kafka-consumer"
 	config.Consumer.Return.Errors = true
+	if opts.FromBeginning {
+		config.Consumer.Offsets.Initial = sarama.OffsetOldest
+	}
 
 	if strings.EqualFold(opts.Auth, "TLS") {
 		tlsConfig, err := NewTLSConfig(opts.TLSclientCertFile,
@@ -124,7 +129,7 @@ func runConsumer(opts *consumerOptions) {
 // Consumer represents a Sarama consumer group consumer
 type Consumer struct {
 	ready    chan bool
-	srClient *srclient.SchemaRegistryClient
+	srClient schemaGetter
 }
 
 // Setup is run at the beginning of a new session, before ConsumeClaim
@@ -146,16 +151,16 @@ func (consumer *Consumer) ConsumeClaim(session sarama.ConsumerGroupSession, clai
 	// The `ConsumeClaim` itself is called within a goroutine, see:
 	// https://github.com/Shopify/sarama/blob/main/consumer_group.go#L27-L29
 	for message := range claim.Messages() {
-
-		schemaID := binary.BigEndian.Uint32(message.Value[1:5])
-		schema, err := consumer.srClient.GetSchema(int(schemaID))
-		failOnError(err, fmt.Sprintf("Error getting the schema with id '%d' %s", schemaID, err))
-		native, _, err := schema.Codec().NativeFromBinary(message.Value[5:])
-		failOnError(err, "NativeFromBinary error")
-
-		value, err := schema.Codec().TextualFromNative(nil, native)
-		failOnError(err, "TextualFromNative error")
-		fmt.Printf("Received: %s\n", string(value))
+		value, err := decodeRecord(consumer.srClient, message.Value)
+		if errors.Is(err, errBadRecord) {
+			// Skip the record. Otherwise the consumer would stop on it after every start.
+			log.Printf("Skipped message at %s/%d, offset %d: %v", message.Topic, message.Partition, message.Offset, err)
+			session.MarkMessage(message, "")
+			continue
+		}
+		// Any other error can be temporary, so the message is not marked as read.
+		failOnError(err, "Error reading message")
+		fmt.Printf("Received: %s\n", value)
 
 		session.MarkMessage(message, "")
 	}

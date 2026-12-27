@@ -4,12 +4,12 @@ This application demonstrates how to use Kafka with Avro serialization and deser
 
 ## Prerequisites
 
-- Go 1.16 or later
+- Go 1.26 or later
 - Kafka cluster with Confluent Schema Registry
 
 ## Dependencies
 
-- [Shopify/sarama](https://github.com/Shopify/sarama)
+- [IBM/sarama](https://github.com/IBM/sarama)
 - [linkedin/goavro](https://github.com/linkedin/goavro)
 - [riferrei/srclient](https://github.com/riferrei/srclient)
 - [spf13/cobra](https://github.com/spf13/cobra)
@@ -31,7 +31,7 @@ To run the producer, use the following command:
 ```
 Flags:
 - `-t, --topic`: Name of the topic (default: "output")
-- `-b, --brokerList`: Kafka broker list (default: "localhost:9092")
+- `-b, --brokerList`: Comma-separated Kafka broker list, for example "broker1:9092,broker2:9092" (default: "localhost:9092")
 - `--schemaId`: Schema ID
 - `--schemaRegistryURL`: Schema Registry URL (default: "http://localhost:8081")
     - For Confluent Schema Registry, please specify "http://MY-REGISTRY-URL"
@@ -54,8 +54,9 @@ To run the consumer, use the following command:
 Flags:
 
 - `-t, --topic`: Name of the topic (default: "output")
-- `-b, --brokerList`: Kafka broker list (default: "localhost:9092")
+- `-b, --brokerList`: Comma-separated Kafka broker list, for example "broker1:9092,broker2:9092" (default: "localhost:9092")
 - `-g, --group`: Consumer group (default: "kafka-console-avro-tools")
+- `--from-beginning`: Start from the earliest message when the consumer group has no committed offset. Without it, a new group reads only new messages
 - `--schemaRegistryURL`: Schema Registry URL (default: "http://localhost:8081")
     - For Confluent Schema Registry, please specify "http://MY-REGISTRY-URL"
     - For Apicurio Registry, please specify "http://MY-REGISTRY-URL/apis/ccompat/v7"
@@ -65,6 +66,8 @@ Flags:
 - `--certFile`: TLS certificate file (in pem format) (default: "./client.cer.pem")
 - `--keyFile`: TLS key file (in pem format) (default: "./client.key.pem")
 - `--caCertFile`: TLS CA certificate file (in pem format) (default: "./server.cer.pem")
+
+A message with a null value (tombstone) is printed as `null`. A message that cannot be decoded, for example one that is not in the Confluent wire format, is logged with its partition and offset and skipped. If the Schema Registry fails, the consumer stops, and the message is read again after the next start.
 
 ### Testing
 
@@ -80,7 +83,7 @@ curl -s -L 'http://localhost:8081/subjects/Kafka-value/versions' \
 ```
 3. Consume messages from kafka topic
 ```sh
-./kafka-avro consumer
+./kafka-avro consumer --from-beginning
 ```
 
 ### License
