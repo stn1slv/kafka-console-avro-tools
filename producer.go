@@ -37,7 +37,7 @@ func newProducerCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&opts.Topic, "topic", "t", "output", "name of the topic")
-	cmd.Flags().StringVarP(&opts.BrokerList, "brokerList", "b", "localhost:9092", "Kafka broker list")
+	cmd.Flags().StringVarP(&opts.BrokerList, "brokerList", "b", "localhost:9092", "Kafka broker list (comma-separated)")
 	cmd.Flags().IntVar(&opts.SchemaID, "schemaId", 0, "Schema ID")
 	cmd.Flags().StringVar(&opts.SchemaRegistryURL, "schemaRegistryURL", "http://localhost:8081", "Schema Registry URL")
 	cmd.Flags().StringVarP(&opts.Message, "msg", "m", "", "Message")
@@ -51,7 +51,7 @@ func newProducerCommand() *cobra.Command {
 }
 
 func runProducer(opts *producerOptions) {
-	brokers := []string{opts.BrokerList}
+	brokers := splitBrokers(opts.BrokerList)
 
 	config := sarama.NewConfig()
 	config.Producer.RequiredAcks = sarama.WaitForAll
